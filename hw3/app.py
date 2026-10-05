@@ -26,6 +26,7 @@ from langchain_community.tools import DuckDuckGoSearchRun
 from langchain_community.utilities import DuckDuckGoSearchAPIWrapper
 from langchain_experimental.tools import PythonREPLTool
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.errors import GraphRecursionError
 
 
 def build_agent():
@@ -120,9 +121,12 @@ def test_researcher(query=DEFAULT_RESEARCH_QUERY):
     """
     print(f"[researcher] {query}")
     researcher = build_researcher()
-    result = researcher.invoke({"messages": [{"role": "user", "content": query}]}, config={"recursion_limit" : 12})
-    print_result(result["messages"])
-
+    try:
+        result = researcher.invoke({"messages": [{"role": "user", "content": query}]}, config={"recursion_limit" : 12})
+        print_result(result["messages"])
+    except GraphRecursionError:
+        print("The researcher agent hit the step limit")
+    
 
 def print_result(messages):
     """Print each tool call, its output, and the agent's final answer.
