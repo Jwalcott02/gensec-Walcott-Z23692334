@@ -90,8 +90,9 @@ def kev_latest(count: int = 5) -> str:
     """Return the newest entries added to CISA's Known Exploited
     Vulnerabilities (KEV) catalog. Use this for questions about the
     latest or newest exploited vulnerabilities. count is how many entries
-    to return (1 to 20). Each entry has date added, CVE ID, vendor,
-    product and name."""
+    to return (1 to 20). Each entry has date added, CVE ID, vendor and
+    product, name, CWE weakness IDs, and whether it is known to be used
+    in ransomware campaigns."""
     count = max(1, min(count, 20))
     try:
         response = httpx.get(KEV_URL, timeout=15)
@@ -108,12 +109,14 @@ def kev_latest(count: int = 5) -> str:
 
     lines = []
     for v in newest:
+        cwes = ", ".join(v.get("cwes", [])) or "none listed"
+        ransomware = v.get("knownRansomwareCampaignUse", "Unknown")
         lines.append(
             f"{v['dateAdded']} | {v['cveID']} | {v['vendorProject']} "
-            f"{v['product']} | {v['vulnerabilityName']}"
+            f"{v['product']} | {v['vulnerabilityName']} | "
+            f"CWE: {cwes} | Ransomware use: {ransomware}"
         )
     return "\n".join(lines)
-        
     
     
 
