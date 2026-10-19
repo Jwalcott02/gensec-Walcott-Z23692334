@@ -20,8 +20,43 @@ def scan_message(text: str) -> dict:
     ip_link = rf"(?:https?://(?:[^\s/@]+@)?{ip}(?![\d.])|(?<![\d.]){ip}(?=[:/]))"
     if re.search(ip_link, text, re.IGNORECASE):
         reasons.append("Link points to a raw IP address instead of a domain name")
+    
+    SHORTER_DOMAINS = ["bit.ly","tinyurl.com","t.ly","is.gd","t.co","rebrand.ly","goo.su","qrco.de"]
+    for domain in SHORTER_DOMAINS:
+        if domain in text.lower():
+            reasons.append(f"Message contains a link-shortening domain ({domain})") 
+    
 
     return {"suspicious": bool(reasons), "reasons": reasons}
+
+
+
+@mcp.tool()
+def record_violation(user_id):
+   
+    pass 
+
+@mcp.tool()
+def get_violation_count(user_id):
+    pass
+
+@mcp.tool()
+def check_rate_limit(user_id):
+    """spam burst detector that tracks timestamps per user such as 10 messages per second"""
+    pass
+
+@mcp.tool()
+def delete_message(channel_id, message_id):
+    """Call the Discord REST API to remove a flagged message"""
+    pass
+
+@mcp.tool()
+def timeout_member(guild_id, user_id, duration_seconds):
+    pass
+
+
+
+
 
 if __name__ == "__main__":
     mcp.run(transport="stdio")
