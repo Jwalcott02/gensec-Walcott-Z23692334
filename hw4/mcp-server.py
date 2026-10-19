@@ -63,21 +63,52 @@ def scan_message(text: str) -> dict:
 
 @mcp.tool()
 def record_violation(user_id : str, reason: str) -> dict:
+
+    """
+Record a strike against a user for a flagged message.
+
+Args:
+    user_id: the Discord user ID of the person who sent the flagged message
+    reason: why they were flagged (e.g. a reason string from scan_message)
+
+Returns:
+    A dict confirming the violation was recorded, with its row ID.
+"""
+   
+   
+   
     conn = sqlite3.connect(DB_PATH) #the open connection to the file
     cursor = conn.cursor() #an object for running commands on that connection
     cursor.execute("INSERT INTO violations (user_id, reason) VALUES (?,?)",(user_id, reason)) #runs the sql
     conn.commit() #save the changes to disk
-    conn.close()  # closes the connection
     new_id = cursor.lastrowid
-    return {"recorded": True, "message": f"Violation #{cursor.lastrowid} recorded for user {user_id}"}
+    conn.close()
+    return {"recorded": True, "message": f"Violation #{new_id} recorded for user {user_id}"}
     
     
    
-    pass 
+    
 
 @mcp.tool()
-def get_violation_count(user_id):
-    pass
+def get_violation_count(user_id) -> dict:
+    """
+    Grabs the violation count from a user
+
+    Args:
+        user_id : The discord user ID of the person
+
+    Returns:
+            A dict displaying the user and their amount of violations
+    """
+    
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM violations WHERE user_id = ?", (user_id,))
+    result = cursor.fetchone() # gets the tuple
+    count = result[0] #pulls the number out of the tuple
+    conn.close()
+    return {"user_id": user_id, "violation_count": count}
+
 
 @mcp.tool()
 def check_rate_limit(user_id):
