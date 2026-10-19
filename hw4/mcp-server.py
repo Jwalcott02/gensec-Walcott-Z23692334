@@ -1,7 +1,31 @@
 from mcp.server.fastmcp import FastMCP
 import re
+import sqlite3
+from pathlib import Path
+
 
 mcp = FastMCP("security-tools")
+
+DB_PATH = Path(__file__).parent / "violations.db"
+
+def init_db():
+    """Create violations.db (if needed) with a violations table, and return the connection."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS violations (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id   TEXT NOT NULL,
+            timestamp TEXT NOT NULL DEFAULT (datetime('now')),
+            reason    TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+    return conn
+
+init_db().close()
 
 @mcp.tool()
 def scan_message(text: str) -> dict:
@@ -25,6 +49,12 @@ def scan_message(text: str) -> dict:
     for domain in SHORTER_DOMAINS:
         if domain in text.lower():
             reasons.append(f"Message contains a link-shortening domain ({domain})") 
+
+
+    PHISHING_PHRASES = ["verify your account", "click here now", "claim your prize","immediate action required"]
+    for phrase in PHISHING_PHRASES:
+        if phrase in text.lower():
+            reasons.append(f"Message contains a common phishing phrase ({phrase})")
     
 
     return {"suspicious": bool(reasons), "reasons": reasons}
@@ -32,7 +62,16 @@ def scan_message(text: str) -> dict:
 
 
 @mcp.tool()
-def record_violation(user_id):
+def record_violation(user_id : str, reason: str) -> dict:
+    conn = sqlite3.connect(DB_PATH) #the open connection to the file
+    cursor = conn.cursor() #an object for running commands on that connection
+    cursor.execute("INSERT INTO violations (user_id, reason) VALUES (?,?)",(user_id, reason)) #runs the sql
+    conn.commit() #save the changes to disk
+    conn.close()  # closes the connection
+    new_id = cursor.lastrowid
+    return {"recorded": True, "message": f"Violation #{cursor.lastrowid} recorded for user {user_id}"}
+    
+    
    
     pass 
 
