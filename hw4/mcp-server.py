@@ -2,7 +2,15 @@ from mcp.server.fastmcp import FastMCP
 import re
 import sqlite3
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from dotenv import load_dotenv
+import os
+import requests
+
+load_dotenv()
+DISCORD_TOKEN = os.environ.get("DISCORD_TOKEN")
+if not DISCORD_TOKEN:
+    raise RuntimeError("DISCORD_TOKEN not found - check your .env file")
 
 
 mcp = FastMCP("security-tools")
@@ -11,6 +19,7 @@ message_history = {}
 DB_PATH = Path(__file__).parent / "violations.db"
 WINDOW_SECONDS = 10
 THRESHOLD = 10
+MAX_TIMEOUT_SECONDS = 28 * 24 * 60 * 60 # Discord's maximum timeout is 28 days
 
 def init_db():
     """Create violations.db (if needed) with a violations table, and return the connection."""
@@ -138,13 +147,96 @@ def check_rate_limit(user_id : str ) -> dict:
 
 
 @mcp.tool()
-def delete_message(channel_id, message_id):
-    """Call the Discord REST API to remove a flagged message"""
-    pass
+def delete_message(channel_id: str, message_id: str) -> dict:
+    """
+    Call the Discord REST API to remove a flagged message
+
+    Args:
+        channel_id: the Discord channel ID the message was posted in
+        message_id: the Discord message ID of the flagged message
+
+    Returns:
+        A dict saying whether the message was deleted, with an error reason if it wasn't
+    """
+    url = f"https://discord.com/api/v10/channels/{channel_id}/messages/{message_id}"
+    headers = {"Authorization": f"Bot {DISCORD_TOKEN}"}
+
+    try:
+        response = requests.delete(url, headers=headers, timeout=10)
+    except requests.RequestException as e:
+        return {"deleted": False, "message_id": message_id, "error": f"Could not reach Discord: {e}"}
+
+    if response.status_code == 204: # Discord returns 204 No Content on a successful delete
+        return {"deleted": True, "message_id": message_id, "message": f"Message {message_id} deleted from channel {channel_id}"}
+
+    ERRORS = {
+        401: "Bot token is invalid or missing",
+        403: "Bot lacks permission to delete messages in this channel (needs Manage Messages)",
+        404: "Message or channel not found (it may already be deleted)",
+        429: "Rate limited by Discord, try again later",
+    }
+    try:
+        detail = response.json().get("message", response.text) # Discord's own error description
+    except ValueError:
+        detail = response.text
+    reason = ERRORS.get(response.status_code, "Discord returned an unexpected error")
+    return {"deleted": False, "message_id": message_id, "status_code": response.status_code, "error": f"{reason}: {detail}"}
 
 @mcp.tool()
-def timeout_member(guild_id, user_id, duration_seconds):
-    pass
+def timeout_member(guild_id: str, user_id: str, duration_seconds: int) -> dict:
+    """
+    Call the Discord REST API to time out (mute) a member for a set duration
+
+    Args:
+        guild_id: the Discord server (guild) ID the member belongs to
+        user_id: the Discord user ID of the member to time out
+        duration_seconds: how long the timeout lasts; capped at 28 days, and 0 removes an existing timeout
+
+    Returns:
+        A dict saying whether the timeout was applied, with when it ends or an error reason if it failed
+    """
+    if duration_seconds < 0:
+        return {"timed_out": False, "user_id": user_id, "error": "duration_seconds cannot be negative"}
+
+    capped = duration_seconds > MAX_TIMEOUT_SECONDS
+    duration_seconds = min(duration_seconds, MAX_TIMEOUT_SECONDS)
+
+    # Discord wants an absolute ISO 8601 end time, not a duration; null clears the timeout
+    if duration_seconds == 0:
+        until = None
+    else:
+        end = datetime.now(timezone.utc) + timedelta(seconds=duration_seconds)
+        until = end.isoformat(timespec="milliseconds").replace("+00:00", "Z") # e.g. 2026-10-21T10:45:00.000Z
+
+    url = f"https://discord.com/api/v10/guilds/{guild_id}/members/{user_id}"
+    headers = {"Authorization": f"Bot {DISCORD_TOKEN}", "Content-Type": "application/json"}
+
+    try:
+        response = requests.patch(url, headers=headers, json={"communication_disabled_until": until}, timeout=10)
+    except requests.RequestException as e:
+        return {"timed_out": False, "user_id": user_id, "error": f"Could not reach Discord: {e}"}
+
+    if response.status_code in (200, 204): # Discord returns the updated member (200), or 204 No Content
+        if until is None:
+            return {"timed_out": False, "user_id": user_id, "message": f"Timeout removed for user {user_id}"}
+        result = {"timed_out": True, "user_id": user_id, "until": until, "message": f"User {user_id} timed out for {duration_seconds} seconds (until {until})"}
+        if capped:
+            result["note"] = "Requested duration exceeded Discord's 28 day maximum and was capped"
+        return result
+
+    ERRORS = {
+        400: "Discord rejected the request (bad timestamp or invalid member)",
+        401: "Bot token is invalid or missing",
+        403: "Bot lacks permission to time out this member (needs Moderate Members, and cannot time out admins, the owner, or members with a higher role)",
+        404: "Guild or member not found",
+        429: "Rate limited by Discord, try again later",
+    }
+    try:
+        detail = response.json().get("message", response.text) # Discord's own error description
+    except ValueError:
+        detail = response.text
+    reason = ERRORS.get(response.status_code, "Discord returned an unexpected error")
+    return {"timed_out": False, "user_id": user_id, "status_code": response.status_code, "error": f"{reason}: {detail}"}
 
 
 
