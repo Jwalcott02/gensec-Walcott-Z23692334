@@ -2,11 +2,15 @@ from mcp.server.fastmcp import FastMCP
 import re
 import sqlite3
 from pathlib import Path
+from datetime import datetime
 
 
 mcp = FastMCP("security-tools")
 
+message_history = {}
 DB_PATH = Path(__file__).parent / "violations.db"
+WINDOW_SECONDS = 10
+THRESHOLD = 10
 
 def init_db():
     """Create violations.db (if needed) with a violations table, and return the connection."""
@@ -111,9 +115,27 @@ def get_violation_count(user_id) -> dict:
 
 
 @mcp.tool()
-def check_rate_limit(user_id):
-    """spam burst detector that tracks timestamps per user such as 10 messages per second"""
-    pass
+def check_rate_limit(user_id : str ) -> dict:
+    """spam burst detector that tracks timestamps per user such as 10 messages within a 10 second window
+
+    Args:
+        user_id: The discord user ID of the user
+
+    Returns:
+        A dict displaying that displays boolean values whether the user is spam bursting messages and the count 
+    """
+    now = datetime.now()
+    if user_id not in message_history:
+        message_history[user_id] = []
+    message_history[user_id].append(now)
+    recent = [t for t in message_history[user_id] if (now -t).total_seconds() <= WINDOW_SECONDS]
+    message_history[user_id] = recent
+    if len(recent) >= THRESHOLD:
+        return {"rate_limited": True, "message_count": len(recent), "window_seconds": WINDOW_SECONDS, "message": f"User {user_id} sent {len(recent)} messages in the last {WINDOW_SECONDS} seconds"}
+    else:
+        return {"rate_limited": False, "message_count" : len(recent), "window_seconds": WINDOW_SECONDS}
+
+
 
 @mcp.tool()
 def delete_message(channel_id, message_id):
