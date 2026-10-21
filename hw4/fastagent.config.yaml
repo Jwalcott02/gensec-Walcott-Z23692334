@@ -2,7 +2,7 @@ mcp:
   servers:
     security_tools:
       command: "uv"
-      args: ["run", "python", "hw4/mcp-server.py"]
+      args: ["run", "python", "mcp-server.py"]
     discord:
       command: "node"
-      args: ["hw4/mcp-servers/discordmcp/build/index.js"]
+      args: ["mcp-servers/discordmcp/build/index.js"]

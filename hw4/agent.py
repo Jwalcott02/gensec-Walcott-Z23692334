@@ -1,4 +1,4 @@
-from mcp_agent.core.fastagent import FastAgent
+from fast_agent.core.fastagent import FastAgent
 
 fast = FastAgent("Discord Agent")
 
@@ -21,11 +21,14 @@ fast = FastAgent("Discord Agent")
             - Do not take action on messages that scan_message and check_rate_limit both report as clean.
             """,
     servers=["security_tools", "discord"],
+    model="claude-sonnet-4-5",
 )
 
 async def main():
     async with fast.run() as agent:
-        ...
+        while True:
+            await agent.send("Check the channel with Channel ID: 1561490497254592696 for new messages and apply your moderation policy to any you have not already reviewed.")  # the check-and-moderate prompt
+            await asyncio.sleep(30)  # poll interval in seconds
 
 if __name__ == "__main__":
     import asyncio

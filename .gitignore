@@ -4,3 +4,5 @@
 __pycache__
 *.pyc
 violations.db
+fastagent.secrets.yaml
+.fast-agent/
