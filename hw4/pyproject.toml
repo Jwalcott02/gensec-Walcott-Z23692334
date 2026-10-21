@@ -3,5 +3,7 @@ name = "hw4"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
-    "mcp>=2.3.0",
+    "mcp<2",
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
 ]

@@ -241,6 +241,7 @@ def timeout_member(guild_id: str, user_id: str, duration_seconds: int) -> dict:
 
 
 
-
 if __name__ == "__main__":
+    print(delete_message("1561490497254592696", "1562478368929091615"))
+    print(timeout_member("1561490496260677752", "353613338904756245", 30))
     mcp.run(transport="stdio")

@@ -1,5 +1,6 @@
-env
+.env
 .venv
 .chromadb
 __pycache__
 *.pyc
+violations.db
