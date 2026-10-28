@@ -1,5 +1,8 @@
-env
+.env
 .venv
 .chromadb
 __pycache__
 *.pyc
+violations.db
+fastagent.secrets.yaml
+.fast-agent/

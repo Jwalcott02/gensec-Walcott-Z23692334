@@ -1,0 +1,8 @@
+mcp:
+  servers:
+    security_tools:
+      command: "uv"
+      args: ["run", "python", "mcp-server.py"]
+    discord:
+      command: "node"
+      args: ["mcp-servers/discordmcp/build/index.js"]
