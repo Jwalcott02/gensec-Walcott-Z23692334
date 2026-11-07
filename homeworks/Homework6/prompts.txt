@@ -1,0 +1,26 @@
+Prompt 1 - Environment setup:
+Set up a Python virtual environment in this directory using uv (uv init --bare --no-workspace, then uv python pin 3.12), then confirm it worked.
+
+Prompt 2 - App creation:
+Create a Python network trafic analyzer and visualizer in app.py  to capture, inspect, and graphically display data packets on a network interface using scapy. That Flags unusual spikes, data exfiltration, or unauthorized intrusion attempts. Identify which devices, users, or applications consume the most bandwidth to pinpoint congestion or heavy usage ,and prints a running summary top talkers by IP and total packets/bytes per protocol. Filter and parse protocol headers, IP addresses, ports, and payload contents (such as TCP, UDP, DNS, and HTTP). It should run a configurable duration (default 30 seconds) and accept a --interface arguement
+
+Prompt 3 - Unit tests:
+Add a test file using Python Unittests covering the packet parsing and anomaly-detection logic, using mocked/ syntehtic packet data so the test don't require network capture
+
+Prompt 4 - Security hardening:
+Addtionnaly add the appropriate secrutiy features to strenghten the overall application and prevent it from being malciously used
+
+Prompt 5 - Run the app:
+start the application
+
+Prompt 6 - Check output file:
+ls -la traffic_report.png
+
+Prompt 7 - Unit tests (reworded repeat):
+Add a test file with unit tests covering the packet parsing and anomaly-detection logic, using mocked/synthetic packet data so the tests don't require live network capture.
+
+Prompt 8 - Save prompts:
+Write the main prompts I've sent you so far in this session (the app creation prompt and the unit test prompt) to prompts.txt, one per line or section, exactly as I wrote them.
+
+Prompt 9 - Save remaining prompts:
+add any other prompts that i sent as well
