@@ -1,0 +1,13 @@
+# Sentry Analyst - fast-agent configuration.
+# No secrets in this file. API keys come from environment variables (.env),
+# e.g. ANTHROPIC_API_KEY, which fast-agent reads automatically.
+#
+# Stage 0: no MCP servers. Later stages add them under:
+#   mcp:
+#     servers:
+#       <name>:
+#         command: "uv"
+#         args: ["run", "python", "servers/<name>.py"]
+
+logger:
+  level: warning

@@ -1,0 +1,9 @@
+[project]
+name = "sentry-analyst"
+version = "0.1.0"
+description = "Unified natural-language security assistant built on the Model Context Protocol"
+requires-python = ">=3.12"
+dependencies = [
+    "fast-agent-mcp>=0.9.30",
+    "python-dotenv>=1.2.4",
+]
