@@ -6,7 +6,7 @@ natural language and it routes each request to the right specialized tool,
 with the tools exposed through the Model Context Protocol (MCP).
 
 Built on fast-agent-mcp. How it grows in later stages:
-  1. Write an MCP server (e.g. servers/<name>.py) and register it under
+  1. Write an MCP server (e.g. mcp_servers/<name>.py) and register it under
      mcp.servers in fastagent.config.yaml.
   2. Add a Specialist to SPECIALISTS below, listing that server in `servers`
      and any API keys it needs in `required_env`.
@@ -16,6 +16,9 @@ Built on fast-agent-mcp. How it grows in later stages:
 Stage 0: one specialist and a chat loop.
 Stage 1: threat_intel specialist + threat_intel MCP server (VirusTotal,
          AbuseIPDB, Shodan); with two specialists the router is now active.
+Stage 2: attack_mapper MCP server (MITRE ATT&CK vector store, built once with
+         build_attack_db.py) added to the threat_intel specialist, tying
+         threat intel and log findings to attacker techniques.
 
 Run:  uv run app.py   (or: python app.py after pip install -r requirements.txt)
 """
@@ -65,6 +68,7 @@ class Specialist:
     servers: list[str] = field(default_factory=list)
     required_env: list[str] = field(default_factory=list)  # app refuses to start without these
     optional_env: list[str] = field(default_factory=list)  # warn if missing; the tool degrades gracefully
+    setup_files: list[tuple[str, str]] = field(default_factory=list)  # (path, how to create it); warn if missing
 
 
 # ---------------------------------------------------------------------------
@@ -77,16 +81,18 @@ SPECIALISTS: list[Specialist] = [
             You are Sentry Analyst's general security analyst.
             Answer general security questions, explain concepts, and give guidance.
             You have no lookup tools. Indicator lookups (IPs, domains, URLs, file hashes,
-            emails) belong to the threat_intel specialist. If a request needs a capability
-            nobody has yet, say so plainly instead of guessing.
+            emails) and MITRE ATT&CK mapping belong to the threat_intel specialist. If a
+            request needs a capability nobody has yet, say so plainly instead of guessing.
         """,
     ),
     Specialist(
         name="threat_intel",
         instruction="""
             You are Sentry Analyst's threat intelligence specialist. Use this agent whenever the
-            user asks about an indicator of compromise: an IP address, domain, URL, file hash
-            (MD5/SHA1/SHA256), or email address, including defanged forms like hxxp://evil[.]com.
+            user asks about an indicator of compromise (IP address, domain, URL, file hash
+            (MD5/SHA1/SHA256), or email address, including defanged forms like hxxp://evil[.]com),
+            or wants a finding, log entry, behavior, malware family, or threat group mapped to
+            MITRE ATT&CK techniques/TTPs.
 
             1. Extract every indicator from the request and call lookup_ioc for each one; it
                auto-detects the type and checks VirusTotal, AbuseIPDB and Shodan.
@@ -94,13 +100,23 @@ SPECIALISTS: list[Specialist] = [
                then one short line per source explaining why. Do not paste raw tool output.
             3. If a source errored, was not configured, or had no record, say so. Never fill
                gaps with guesses, and treat "not found" as "no data", not as "clean".
-            4. End with a recommended next step that matches the verdict
+            4. Tie intel to attacker TTPs with map_to_attack: when lookup results name a malware
+               family or threat label (for example VirusTotal flagged_by or threat_label values,
+               or Shodan threat tags), call map_to_attack with that name. When the user gives a
+               log line or describes behavior, call map_to_attack with a short description of
+               the behavior. Then connect the dots in one sentence, for example: "This IP is
+               linked to DCRat, which maps to T1055 (Process Injection) and is used by APT-C-36."
+               Only cite technique IDs, groups, aliases and software exactly as map_to_attack
+               returned them. Never add aliases, attributions or other facts from memory.
+               Skip this step for indicators with no threat names and no behavior.
+            5. End with a recommended next step that matches the verdict
                (for example block, investigate further, monitor, or no action needed).
             VirusTotal's free tier allows about 4 lookups per minute; if the user sends more
             than 4 indicators, check the first 4 and offer to continue.
         """,
-        servers=["threat_intel"],
-        optional_env=["VIRUSTOTAL_API_KEY", "ABUSEIPDB_API_KEY", "SHODAN_API_KEY"],
+        servers=["threat_intel", "attack_mapper"],
+        optional_env=["VIRUSTOTAL_API_KEY", "ABUSEIPDB_API_KEY", "SHODAN_API_KEY", "GOOGLE_API_KEY"],
+        setup_files=[("attack_db/manifest.json", "uv run build_attack_db.py")],
     ),
 ]
 
@@ -156,6 +172,9 @@ def check_environment() -> None:
         unset = [name for name in spec.optional_env if not os.getenv(name)]
         if unset:
             print(f"[warning] {spec.name}: {', '.join(unset)} not set; those sources will be skipped.")
+        for path, how in spec.setup_files:
+            if not (BASE_DIR / path).exists():
+                print(f"[warning] {spec.name}: {path} not found; run `{how}` to enable it.")
 
 
 ENTRY_AGENT = register_agents()

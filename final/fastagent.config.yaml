@@ -1,7 +1,9 @@
 # Sentry Analyst - fast-agent configuration.
 # No secrets in this file. API keys come from environment variables (.env).
-# fast-agent reads ANTHROPIC_API_KEY itself; each MCP server loads final/.env
-# on its own because MCP servers start with a minimal environment.
+# fast-agent reads the LLM key (GROQ_API_KEY / ANTHROPIC_API_KEY) itself. MCP
+# servers start with a minimal environment, so each one loads final/.env on its
+# own; keys that may live only in your OS environment are passed through with
+# ${VAR:} references, which fast-agent fills in at startup (empty if unset).
 #
 # Add a server here, then list it in a Specialist's `servers` in app.py.
 
@@ -13,3 +15,8 @@ mcp:
     threat_intel:
       command: "uv"
       args: ["run", "python", "servers/threat_intel_server.py"]
+    attack_mapper:
+      command: "uv"
+      args: ["run", "python", "mcp_servers/attack_mapper_server.py"]
+      env:
+        GOOGLE_API_KEY: "${GOOGLE_API_KEY:}"

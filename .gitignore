@@ -6,3 +6,4 @@ __pycache__
 violations.db
 fastagent.secrets.yaml
 .fast-agent/
+final/attack_db/

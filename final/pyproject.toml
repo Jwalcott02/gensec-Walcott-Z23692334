@@ -9,4 +9,7 @@ dependencies = [
     "requests>=2.32",
     "httpx>=0.28",
     "python-dotenv>=1.2.4",
+    "attackcti>=0.6.4",
+    "langchain-chroma>=1.2.0",
+    "langchain-google-genai>=4.6.0",
 ]

@@ -3,3 +3,6 @@ fast-agent-mcp>=0.10.80
 requests>=2.32
 python-dotenv>=1.2.4
 httpx>=0.28
+attackcti>=0.6.4
+langchain-chroma>=1.2.0
+langchain-google-genai>=4.6.0
