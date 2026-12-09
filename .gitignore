@@ -7,3 +7,4 @@ violations.db
 fastagent.secrets.yaml
 .fast-agent/
 final/attack_db/
+final/mock_services/*.log

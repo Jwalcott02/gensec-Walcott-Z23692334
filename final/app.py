@@ -21,13 +21,20 @@ Stage 2: attack_mapper MCP server (MITRE ATT&CK vector store, built once with
          threat intel and log findings to attacker techniques.
 Stage 3: log_triage MCP server: heuristic brute-force detection on auth logs that
          chains into lookup_ip and map_to_attack for every flagged IP.
+Stage 4: defense MCP server: HaveIBeenPwned password exposure checks and real API-key
+         rotation against a local mock vault (mock_services/vault_api.py), which this
+         app starts in the background if it is not already running.
 
 Run:  uv run app.py   (or: python app.py after pip install -r requirements.txt)
 """
 
 import asyncio
+import atexit
 import os
+import subprocess
 import sys
+import time
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -60,6 +67,12 @@ def pick_model() -> str | None:
 MODEL = pick_model()
 ROUTER_NAME = "sentry_router"
 
+# Local helper services the MCP servers depend on: (name, script, health URL, env var it needs).
+VAULT_URL = os.getenv("VAULT_URL", "http://127.0.0.1:8001").rstrip("/")
+BACKGROUND_SERVICES = [
+    ("mock vault", "mock_services/vault_api.py", f"{VAULT_URL}/health", "VAULT_ADMIN_TOKEN"),
+]
+
 
 @dataclass(frozen=True)
 class Specialist:
@@ -83,49 +96,68 @@ SPECIALISTS: list[Specialist] = [
             You are Sentry Analyst's general security analyst.
             Answer general security questions, explain concepts, and give guidance.
             You have no lookup tools. Indicator lookups (IPs, domains, URLs, file hashes,
-            emails), MITRE ATT&CK mapping, and log file analysis belong to the threat_intel
-            specialist. If a
-            request needs a capability nobody has yet, say so plainly instead of guessing.
+            emails), MITRE ATT&CK mapping, log file analysis, password breach checks and API key
+            rotation belong to the threat_intel specialist.
+            If a request needs a capability nobody has yet, say so plainly instead of guessing.
         """,
     ),
     Specialist(
         name="threat_intel",
         instruction="""
-            You are Sentry Analyst's threat intelligence specialist. Use this agent whenever the
-            user asks about an indicator of compromise (IP address, domain, URL, file hash
-            (MD5/SHA1/SHA256), or email address, including defanged forms like hxxp://evil[.]com),
-            or wants a finding, log entry, behavior, malware family, or threat group mapped to
-            MITRE ATT&CK techniques/TTPs, or wants a log file analyzed / triaged.
+            You are Sentry Analyst's threat intelligence and response specialist. Use this agent
+            whenever the user asks about an indicator of compromise (IP address, domain, URL,
+            file hash (MD5/SHA1/SHA256), or email address, including defanged forms like
+            hxxp://evil[.]com), wants something mapped to MITRE ATT&CK techniques/TTPs, wants a
+            log file analyzed, wants to know if a password has been
+            breached, or wants a service's API key rotated.
 
-            Log files: when the user gives a path to a log file (for example
-            sample_data/auth_sample.log), call analyze_log with that path. It already runs
-            lookup_ip and map_to_attack for every flagged IP, so do not repeat those calls.
-            Summarize its report: flagged IPs and the exact pattern matched, any successful
-            login after an attack (call that out first), the threat-intel verdict, the ATT&CK
-            techniques, and recommended actions.
+            TOOL NAMES: call tools by their exact names, which are prefixed with their server:
+              threat_intel__lookup_ioc, threat_intel__lookup_ip, threat_intel__lookup_domain,
+              threat_intel__lookup_hash, attack_mapper__map_to_attack, log_triage__analyze_log,
+              defense__check_credential_exposure,
+              defense__rotate_api_key, defense__check_and_respond.
+            Never call a tool by its bare name (for example "rotate_api_key"); that fails.
 
-            1. Extract every indicator from the request and call lookup_ioc for each one; it
-               auto-detects the type and checks VirusTotal, AbuseIPDB and Shodan.
+            Indicators:
+            1. Extract every indicator from the request and call threat_intel__lookup_ioc for
+               each one; it auto-detects the type and checks VirusTotal, AbuseIPDB and Shodan.
             2. For each indicator, lead with the consolidated verdict, severity and confidence,
                then one short line per source explaining why. Do not paste raw tool output.
             3. If a source errored, was not configured, or had no record, say so. Never fill
                gaps with guesses, and treat "not found" as "no data", not as "clean".
-            4. Tie intel to attacker TTPs with map_to_attack: when lookup results name a malware
-               family or threat label (for example VirusTotal flagged_by or threat_label values,
-               or Shodan threat tags), call map_to_attack with that name. When the user gives a
-               log line or describes behavior, call map_to_attack with a short description of
-               the behavior. Then connect the dots in one sentence, for example: "This IP is
-               linked to DCRat, which maps to T1055 (Process Injection) and is used by APT-C-36."
-               Only cite technique IDs, groups, aliases and software exactly as map_to_attack
-               returned them. Never add aliases, attributions or other facts from memory.
-               Skip this step for indicators with no threat names and no behavior.
+            4. Tie intel to attacker TTPs with attack_mapper__map_to_attack: when lookup results
+               name a malware family or threat label (for example VirusTotal flagged_by or
+               threat_label values, or Shodan threat tags), map that name. When the user gives a
+               log line or describes behavior, map a short description of the behavior. Then
+               connect the dots in one sentence, for example: "This IP is linked to DCRat, which
+               maps to T1055 (Process Injection) and is used by APT-C-36." Only cite technique
+               IDs, groups, aliases and software exactly as the tool returned them. Never add
+               aliases, attributions or other facts from memory. Skip this step for indicators
+               with no threat names and no behavior.
             5. End with a recommended next step that matches the verdict
                (for example block, investigate further, monitor, or no action needed).
             VirusTotal's free tier allows about 4 lookups per minute; if the user sends more
             than 4 indicators, check the first 4 and offer to continue.
+
+            Log files: for a log file path (for example sample_data/auth_sample.log), call
+            log_triage__analyze_log. It already does the threat-intel and ATT&CK lookups for
+            every flagged IP, so do not repeat them. Summarize: flagged IPs and the exact
+            pattern matched, any successful login after an attack (call that out first), the
+            threat-intel verdict, the ATT&CK techniques, and recommended actions.
+
+            Credentials: defense__check_credential_exposure checks a password against known
+            breaches; defense__rotate_api_key rotates a service's key in the vault;
+            defense__check_and_respond checks a password and rotates the service's key
+            automatically if it was breached. Never write the user's password anywhere in your
+            reply, not in headings, tables or advice; call it "the password you provided".
+            Report the breach count, and for rotations the HTTP status evidence (old key 200
+            before, 401 after; new key 200). Keys only ever appear masked; do not try to reveal
+            them. Remind the user once to change any breached password they still use.
         """,
-        servers=["threat_intel", "attack_mapper", "log_triage"],
-        optional_env=["VIRUSTOTAL_API_KEY", "ABUSEIPDB_API_KEY", "SHODAN_API_KEY", "GOOGLE_API_KEY"],
+        servers=["threat_intel", "attack_mapper", "log_triage", "defense"],
+        optional_env=[
+            "VIRUSTOTAL_API_KEY", "ABUSEIPDB_API_KEY", "SHODAN_API_KEY", "GOOGLE_API_KEY", "VAULT_ADMIN_TOKEN",
+        ],
         setup_files=[("attack_db/manifest.json", "uv run build_attack_db.py")],
     ),
 ]
@@ -187,11 +219,46 @@ def check_environment() -> None:
                 print(f"[warning] {spec.name}: {path} not found; run `{how}` to enable it.")
 
 
+def _is_up(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(url, timeout=1) as resp:
+            return resp.status == 200
+    except OSError:
+        return False
+
+
+def start_background_services() -> None:
+    """Start local helper services (the mock vault) if they are not already running; stop them on exit."""
+    for name, script, health_url, needs_env in BACKGROUND_SERVICES:
+        if _is_up(health_url):
+            continue
+        if needs_env and not os.getenv(needs_env):
+            print(f"[warning] {name} not started: {needs_env} is not set in .env.")
+            continue
+        log = (BASE_DIR / script).with_suffix(".log").open("w", encoding="utf-8")
+        proc = subprocess.Popen([sys.executable, str(BASE_DIR / script)], cwd=BASE_DIR,
+                                stdout=log, stderr=subprocess.STDOUT)
+        atexit.register(proc.terminate)
+        for _ in range(40):  # up to ~10s
+            if _is_up(health_url):
+                print(f"[info] started {name} at {health_url.rsplit('/', 1)[0]}")
+                break
+            if proc.poll() is not None:
+                break
+            time.sleep(0.25)
+        else:
+            print(f"[warning] {name} did not become ready; see {Path(script).with_suffix('.log')}")
+            continue
+        if proc.poll() is not None:
+            print(f"[warning] {name} exited on startup; see {Path(script).with_suffix('.log')}")
+
+
 ENTRY_AGENT = register_agents()
 
 
 async def main() -> None:
     check_environment()
+    start_background_services()
     async with fast.run() as agent:
         await agent.interactive(agent_name=ENTRY_AGENT)
 

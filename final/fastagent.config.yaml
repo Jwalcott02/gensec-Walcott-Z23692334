@@ -28,3 +28,10 @@ mcp:
       args: ["run", "python", "mcp_servers/log_triage_server.py"]
       env:
         GOOGLE_API_KEY: "${GOOGLE_API_KEY:}"
+    # defense talks to HIBP (no key) and the local mock vault (admin token from .env).
+    defense:
+      command: "uv"
+      args: ["run", "python", "mcp_servers/defense_server.py"]
+      env:
+        VAULT_URL: "${VAULT_URL:http://127.0.0.1:8001}"
+        VAULT_ADMIN_TOKEN: "${VAULT_ADMIN_TOKEN:}"
