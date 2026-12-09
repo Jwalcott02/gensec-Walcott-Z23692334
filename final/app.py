@@ -13,7 +13,9 @@ Built on fast-agent-mcp. How it grows in later stages:
   3. Once there are 2+ specialists, a fast-agent router is created automatically
      and becomes the natural-language front door; no other changes needed.
 
-Stage 0 scope: one specialist, no MCP servers, no router. Just a chat loop.
+Stage 0: one specialist and a chat loop.
+Stage 1: threat_intel specialist + threat_intel MCP server (VirusTotal,
+         AbuseIPDB, Shodan); with two specialists the router is now active.
 
 Run:  uv run app.py   (or: python app.py after pip install -r requirements.txt)
 """
@@ -30,15 +32,27 @@ from fast_agent.core.fastagent import FastAgent
 BASE_DIR = Path(__file__).resolve().parent
 
 # Load secrets from final/.env into the process environment. Nothing is hard-coded;
-# fast-agent reads ANTHROPIC_API_KEY from the environment on its own.
+# fast-agent reads the LLM provider key (ANTHROPIC_API_KEY / GROQ_API_KEY) on its own.
 load_dotenv(BASE_DIR / ".env")
 
-# Keep relative paths (config now, MCP server commands later) working no matter
-# where the app is launched from.
+# Keep relative paths (config, MCP server commands) working no matter where the
+# app is launched from.
 os.chdir(BASE_DIR)
 
-MODEL = os.getenv("SENTRY_MODEL", "sonnet")  # fast-agent model alias or full model id
-BASE_REQUIRED_ENV = ["ANTHROPIC_API_KEY"]
+# LLM provider: the first one with a key set is used, unless SENTRY_MODEL overrides it.
+LLM_PROVIDERS = {  # env var -> default fast-agent model string
+    "ANTHROPIC_API_KEY": "sonnet",
+    "GROQ_API_KEY": "groq.openai/gpt-oss-120b",
+}
+
+
+def pick_model() -> str | None:
+    if override := os.getenv("SENTRY_MODEL"):
+        return override
+    return next((model for var, model in LLM_PROVIDERS.items() if os.getenv(var)), None)
+
+
+MODEL = pick_model()
 ROUTER_NAME = "sentry_router"
 
 
@@ -49,7 +63,8 @@ class Specialist:
     name: str
     instruction: str
     servers: list[str] = field(default_factory=list)
-    required_env: list[str] = field(default_factory=list)  # keys its tools need, read from env only
+    required_env: list[str] = field(default_factory=list)  # app refuses to start without these
+    optional_env: list[str] = field(default_factory=list)  # warn if missing; the tool degrades gracefully
 
 
 # ---------------------------------------------------------------------------
@@ -59,12 +74,33 @@ SPECIALISTS: list[Specialist] = [
     Specialist(
         name="sentry_analyst",
         instruction="""
-            You are Sentry Analyst, a security assistant.
-            Answer security questions clearly and accurately.
-            You do not have any tools yet. If a request needs one (for example scanning
-            a URL, a file, or logs), say that the capability is not available yet
-            instead of guessing.
+            You are Sentry Analyst's general security analyst.
+            Answer general security questions, explain concepts, and give guidance.
+            You have no lookup tools. Indicator lookups (IPs, domains, URLs, file hashes,
+            emails) belong to the threat_intel specialist. If a request needs a capability
+            nobody has yet, say so plainly instead of guessing.
         """,
+    ),
+    Specialist(
+        name="threat_intel",
+        instruction="""
+            You are Sentry Analyst's threat intelligence specialist. Use this agent whenever the
+            user asks about an indicator of compromise: an IP address, domain, URL, file hash
+            (MD5/SHA1/SHA256), or email address, including defanged forms like hxxp://evil[.]com.
+
+            1. Extract every indicator from the request and call lookup_ioc for each one; it
+               auto-detects the type and checks VirusTotal, AbuseIPDB and Shodan.
+            2. For each indicator, lead with the consolidated verdict, severity and confidence,
+               then one short line per source explaining why. Do not paste raw tool output.
+            3. If a source errored, was not configured, or had no record, say so. Never fill
+               gaps with guesses, and treat "not found" as "no data", not as "clean".
+            4. End with a recommended next step that matches the verdict
+               (for example block, investigate further, monitor, or no action needed).
+            VirusTotal's free tier allows about 4 lookups per minute; if the user sends more
+            than 4 indicators, check the first 4 and offer to continue.
+        """,
+        servers=["threat_intel"],
+        optional_env=["VIRUSTOTAL_API_KEY", "ABUSEIPDB_API_KEY", "SHODAN_API_KEY"],
     ),
 ]
 
@@ -105,13 +141,21 @@ def register_agents() -> str:
 
 def check_environment() -> None:
     """Exit early with a clear message if any required secret is missing."""
-    required = BASE_REQUIRED_ENV + [var for spec in SPECIALISTS for var in spec.required_env]
+    if MODEL is None:
+        sys.exit(
+            f"No LLM provider key found. Set one of {', '.join(LLM_PROVIDERS)} in {BASE_DIR / '.env'}."
+        )
+    required = [var for spec in SPECIALISTS for var in spec.required_env]
     missing = sorted({name for name in required if not os.getenv(name)})
     if missing:
         sys.exit(
             f"Missing required environment variable(s): {', '.join(missing)}\n"
             f"Copy .env.example to .env in {BASE_DIR} and fill in the values."
         )
+    for spec in SPECIALISTS:
+        unset = [name for name in spec.optional_env if not os.getenv(name)]
+        if unset:
+            print(f"[warning] {spec.name}: {', '.join(unset)} not set; those sources will be skipped.")
 
 
 ENTRY_AGENT = register_agents()
