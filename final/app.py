@@ -19,6 +19,8 @@ Stage 1: threat_intel specialist + threat_intel MCP server (VirusTotal,
 Stage 2: attack_mapper MCP server (MITRE ATT&CK vector store, built once with
          build_attack_db.py) added to the threat_intel specialist, tying
          threat intel and log findings to attacker techniques.
+Stage 3: log_triage MCP server: heuristic brute-force detection on auth logs that
+         chains into lookup_ip and map_to_attack for every flagged IP.
 
 Run:  uv run app.py   (or: python app.py after pip install -r requirements.txt)
 """
@@ -81,7 +83,8 @@ SPECIALISTS: list[Specialist] = [
             You are Sentry Analyst's general security analyst.
             Answer general security questions, explain concepts, and give guidance.
             You have no lookup tools. Indicator lookups (IPs, domains, URLs, file hashes,
-            emails) and MITRE ATT&CK mapping belong to the threat_intel specialist. If a
+            emails), MITRE ATT&CK mapping, and log file analysis belong to the threat_intel
+            specialist. If a
             request needs a capability nobody has yet, say so plainly instead of guessing.
         """,
     ),
@@ -92,7 +95,14 @@ SPECIALISTS: list[Specialist] = [
             user asks about an indicator of compromise (IP address, domain, URL, file hash
             (MD5/SHA1/SHA256), or email address, including defanged forms like hxxp://evil[.]com),
             or wants a finding, log entry, behavior, malware family, or threat group mapped to
-            MITRE ATT&CK techniques/TTPs.
+            MITRE ATT&CK techniques/TTPs, or wants a log file analyzed / triaged.
+
+            Log files: when the user gives a path to a log file (for example
+            sample_data/auth_sample.log), call analyze_log with that path. It already runs
+            lookup_ip and map_to_attack for every flagged IP, so do not repeat those calls.
+            Summarize its report: flagged IPs and the exact pattern matched, any successful
+            login after an attack (call that out first), the threat-intel verdict, the ATT&CK
+            techniques, and recommended actions.
 
             1. Extract every indicator from the request and call lookup_ioc for each one; it
                auto-detects the type and checks VirusTotal, AbuseIPDB and Shodan.
@@ -114,7 +124,7 @@ SPECIALISTS: list[Specialist] = [
             VirusTotal's free tier allows about 4 lookups per minute; if the user sends more
             than 4 indicators, check the first 4 and offer to continue.
         """,
-        servers=["threat_intel", "attack_mapper"],
+        servers=["threat_intel", "attack_mapper", "log_triage"],
         optional_env=["VIRUSTOTAL_API_KEY", "ABUSEIPDB_API_KEY", "SHODAN_API_KEY", "GOOGLE_API_KEY"],
         setup_files=[("attack_db/manifest.json", "uv run build_attack_db.py")],
     ),

@@ -20,3 +20,11 @@ mcp:
       args: ["run", "python", "mcp_servers/attack_mapper_server.py"]
       env:
         GOOGLE_API_KEY: "${GOOGLE_API_KEY:}"
+    # log_triage calls threat_intel and attack_mapper itself (as an MCP client), launching
+    # them with the definitions above. It needs no keys of its own; GOOGLE_API_KEY is only
+    # forwarded so the attack_mapper it starts can embed queries.
+    log_triage:
+      command: "uv"
+      args: ["run", "python", "mcp_servers/log_triage_server.py"]
+      env:
+        GOOGLE_API_KEY: "${GOOGLE_API_KEY:}"

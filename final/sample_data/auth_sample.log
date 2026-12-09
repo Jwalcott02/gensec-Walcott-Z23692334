@@ -1,0 +1,18 @@
+Dec  8 08:02:11 web01 sshd[1021]: Accepted publickey for alice from 192.168.1.10 port 51022 ssh2
+Dec  8 08:15:47 web01 sshd[1034]: Accepted password for bob from 10.0.0.23 port 49811 ssh2
+Dec  8 08:31:05 web01 sshd[1050]: Failed password for carol from 192.168.1.15 port 53344 ssh2
+Dec  8 08:31:19 web01 sshd[1050]: Accepted password for carol from 192.168.1.15 port 53344 ssh2
+Dec  8 09:05:52 web01 sshd[1102]: Accepted publickey for deploy from 10.0.0.50 port 40122 ssh2
+Dec  8 09:40:13 web01 sshd[1140]: Accepted publickey for alice from 192.168.1.10 port 51388 ssh2
+Dec  8 10:21:03 web01 sshd[1201]: Failed password for root from 185.220.101.1 port 40112 ssh2
+Dec  8 10:21:09 web01 sshd[1203]: Failed password for invalid user admin from 185.220.101.1 port 40130 ssh2
+Dec  8 10:21:16 web01 sshd[1205]: Failed password for invalid user ubuntu from 185.220.101.1 port 40144 ssh2
+Dec  8 10:21:24 web01 sshd[1207]: Failed password for root from 185.220.101.1 port 40158 ssh2
+Dec  8 10:21:31 web01 sshd[1209]: Failed password for invalid user test from 185.220.101.1 port 40171 ssh2
+Dec  8 10:21:39 web01 sshd[1211]: Failed password for invalid user oracle from 185.220.101.1 port 40189 ssh2
+Dec  8 10:21:47 web01 sshd[1213]: Failed password for root from 185.220.101.1 port 40203 ssh2
+Dec  8 10:22:02 web01 sshd[1215]: Accepted password for root from 185.220.101.1 port 40219 ssh2
+Dec  8 10:45:30 web01 sshd[1240]: Accepted password for bob from 10.0.0.23 port 50211 ssh2
+Dec  8 11:02:18 web01 sshd[1262]: Failed password for deploy from 10.0.0.50 port 40500 ssh2
+Dec  8 11:02:25 web01 sshd[1262]: Accepted publickey for deploy from 10.0.0.50 port 40500 ssh2
+Dec  8 11:30:44 web01 sshd[1290]: Accepted publickey for alice from 192.168.1.10 port 52001 ssh2
