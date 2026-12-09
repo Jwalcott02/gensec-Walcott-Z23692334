@@ -35,3 +35,7 @@ mcp:
       env:
         VAULT_URL: "${VAULT_URL:http://127.0.0.1:8001}"
         VAULT_ADMIN_TOKEN: "${VAULT_ADMIN_TOKEN:}"
+    # email_analyzer needs no keys (WHOIS is a public protocol).
+    email_analyzer:
+      command: "uv"
+      args: ["run", "python", "mcp_servers/email_analyzer_server.py"]

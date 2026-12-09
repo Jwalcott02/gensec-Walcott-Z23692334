@@ -1,0 +1,31 @@
+Return-Path: <noreply@github.com>
+Received: from out-21.smtp.github.com (out-21.smtp.github.com [192.30.252.204])
+        by mx.example.com with ESMTPS id a1b2c3d4e5
+        for <alice@example.com>; Tue, 08 Dec 2026 09:14:02 -0800 (PST)
+Authentication-Results: mx.example.com;
+       dkim=pass header.i=@github.com header.s=pf2023 header.b=Xk3vQ9aL;
+       spf=pass (example.com: domain of noreply@github.com designates 192.30.252.204 as permitted sender) smtp.mailfrom=noreply@github.com;
+       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=github.com
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=github.com; s=pf2023;
+        h=from:reply-to:to:subject:date:message-id; bh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=;
+        b=Xk3vQ9aLdemoSignatureValueForSampleDataOnly
+From: GitHub <noreply@github.com>
+Reply-To: GitHub <noreply@github.com>
+To: alice@example.com
+Subject: [GitHub] A new SSH key was added to your account
+Date: Tue, 08 Dec 2026 09:14:01 -0800
+Message-ID: <sample-legit-0001@github.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+
+Hey alice,
+
+A new public SSH key was added to your account.
+
+  Title: work-laptop
+  Fingerprint: SHA256:6zv1bZ0wq3Q2u3m3uQ7w0pYhH0b2b8sQe2nqkD1Zr0Q
+
+If you did not add this key, visit https://github.com/settings/keys to remove it.
+
+Thanks,
+The GitHub Team

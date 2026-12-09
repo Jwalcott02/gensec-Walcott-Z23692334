@@ -24,6 +24,8 @@ Stage 3: log_triage MCP server: heuristic brute-force detection on auth logs tha
 Stage 4: defense MCP server: HaveIBeenPwned password exposure checks and real API-key
          rotation against a local mock vault (mock_services/vault_api.py), which this
          app starts in the background if it is not already running.
+Stage 5: email_analyzer MCP server: .eml header phishing analysis (SPF/DKIM/DMARC,
+         From vs Reply-To, sender domain age via WHOIS) with a LOW/MEDIUM/HIGH verdict.
 
 Run:  uv run app.py   (or: python app.py after pip install -r requirements.txt)
 """
@@ -96,8 +98,8 @@ SPECIALISTS: list[Specialist] = [
             You are Sentry Analyst's general security analyst.
             Answer general security questions, explain concepts, and give guidance.
             You have no lookup tools. Indicator lookups (IPs, domains, URLs, file hashes,
-            emails), MITRE ATT&CK mapping, log file analysis, password breach checks and API key
-            rotation belong to the threat_intel specialist.
+            emails), MITRE ATT&CK mapping, log file analysis, email (.eml) phishing analysis,
+            password breach checks and API key rotation belong to the threat_intel specialist.
             If a request needs a capability nobody has yet, say so plainly instead of guessing.
         """,
     ),
@@ -108,13 +110,13 @@ SPECIALISTS: list[Specialist] = [
             whenever the user asks about an indicator of compromise (IP address, domain, URL,
             file hash (MD5/SHA1/SHA256), or email address, including defanged forms like
             hxxp://evil[.]com), wants something mapped to MITRE ATT&CK techniques/TTPs, wants a
-            log file analyzed, wants to know if a password has been
+            log file or a .eml email file analyzed, wants to know if a password has been
             breached, or wants a service's API key rotated.
 
             TOOL NAMES: call tools by their exact names, which are prefixed with their server:
               threat_intel__lookup_ioc, threat_intel__lookup_ip, threat_intel__lookup_domain,
               threat_intel__lookup_hash, attack_mapper__map_to_attack, log_triage__analyze_log,
-              defense__check_credential_exposure,
+              email_analyzer__analyze_eml, defense__check_credential_exposure,
               defense__rotate_api_key, defense__check_and_respond.
             Never call a tool by its bare name (for example "rotate_api_key"); that fails.
 
@@ -145,6 +147,12 @@ SPECIALISTS: list[Specialist] = [
             pattern matched, any successful login after an attack (call that out first), the
             threat-intel verdict, the ATT&CK techniques, and recommended actions.
 
+            Email files: for a .eml path (for example sample_data/phishing_email.eml), call
+            email_analyzer__analyze_eml. Lead with the LOW/MEDIUM/HIGH suspicion verdict, then
+            the specific reasons (SPF/DKIM/DMARC results, From vs Reply-To, sender domain age),
+            then advice (for HIGH: do not click links or reply; report and delete). If domain
+            age is unknown, say so rather than guessing.
+
             Credentials: defense__check_credential_exposure checks a password against known
             breaches; defense__rotate_api_key rotates a service's key in the vault;
             defense__check_and_respond checks a password and rotates the service's key
@@ -154,7 +162,7 @@ SPECIALISTS: list[Specialist] = [
             before, 401 after; new key 200). Keys only ever appear masked; do not try to reveal
             them. Remind the user once to change any breached password they still use.
         """,
-        servers=["threat_intel", "attack_mapper", "log_triage", "defense"],
+        servers=["threat_intel", "attack_mapper", "log_triage", "defense", "email_analyzer"],
         optional_env=[
             "VIRUSTOTAL_API_KEY", "ABUSEIPDB_API_KEY", "SHODAN_API_KEY", "GOOGLE_API_KEY", "VAULT_ADMIN_TOKEN",
         ],

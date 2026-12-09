@@ -1,0 +1,29 @@
+Return-Path: <bounce-7731@mailer-cloud-relay.xyz>
+Received: from mailer-cloud-relay.xyz (unknown [45.88.104.17])
+        by mx.example.com with ESMTP id z9y8x7w6v5
+        for <alice@example.com>; Tue, 08 Dec 2026 23:41:57 -0800 (PST)
+Authentication-Results: mx.example.com;
+       dkim=fail (signature did not verify) header.i=@northbridge-secure-verify.com;
+       spf=fail (example.com: domain of bounce-7731@mailer-cloud-relay.xyz does not designate 45.88.104.17 as permitted sender) smtp.mailfrom=bounce-7731@mailer-cloud-relay.xyz;
+       dmarc=fail (p=NONE dis=NONE) header.from=northbridge-secure-verify.com
+From: "Northbridge Bank Security" <security@northbridge-secure-verify.com>
+Reply-To: "Account Services" <account.restore.desk@protonmail.com>
+To: alice@example.com
+Subject: URGENT: Unusual sign-in detected - verify your account within 24 hours
+Date: Tue, 08 Dec 2026 23:41:55 -0800
+Message-ID: <20261209074155.4471@mailer-cloud-relay.xyz>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+
+Dear Customer,
+
+We detected an unusual sign-in attempt on your Northbridge online banking account.
+For your protection, your account has been temporarily limited.
+
+To restore full access, verify your identity within 24 hours:
+
+  http://northbridge-secure-verify.com/login/verify?session=8812
+
+If you do not verify, your account will be permanently suspended.
+
+Northbridge Bank Security Team

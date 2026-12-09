@@ -9,6 +9,7 @@ you ──> sentry_router ──┬──> sentry_analyst   (general security Q&
                                                attack_mapper   MITRE ATT&CK technique mapping (local vector DB)
                                                log_triage      auth-log brute-force detection, chains into the two above
                                                defense         HIBP password exposure + API key rotation (mock vault)
+                                               email_analyzer  .eml phishing header analysis
 ```
 
 ## Setup
@@ -50,6 +51,7 @@ Things to try:
 - `What ATT&CK techniques does DCRat map to, and which groups use it?`
 - `Analyze the log file sample_data/auth_sample.log`
 - `Check whether the password Summer2024! has been breached, and if so rotate the payments-api key`
+- `Is sample_data/phishing_email.eml a phishing email?`
 
 ## Stages
 
@@ -60,6 +62,7 @@ Things to try:
 | 2 | `attack_mapper` server: `map_to_attack(query)` over a local ChromaDB of ATT&CK techniques, groups and software |
 | 3 | `log_triage` server: `analyze_log(path)` flags 5+ failed logins from one IP within 5 minutes, then calls `lookup_ip` and `map_to_attack` for each flagged IP over MCP |
 | 4 | `defense` server + mock vault: password breach checks and real API key rotation |
+| 5 | `email_analyzer` server: `analyze_eml(path)` checks SPF/DKIM/DMARC, From vs Reply-To, and sender domain age |
 
 ## Stage 4: credential exposure and key rotation
 
@@ -103,6 +106,21 @@ When no key for a service is on record in the current session, the tool first pr
 - Keys are shown only **masked** (`vk_AbC…9xYz`) plus a SHA-256 fingerprint. Full keys never go into chat, tool output, or logs.
 - The tools never echo the password back. However, a password **typed into the chat** is sent to the LLM provider (Groq or Anthropic) as part of the conversation. Do not paste passwords that are still in use; test with sample passwords like `Summer2024!`.
 
+## Stage 5: email phishing header analysis
+
+`email_analyzer__analyze_eml(path)` parses a `.eml` file with Python's built-in `email` library and scores:
+
+| Check | Suspicious when |
+|---|---|
+| `Authentication-Results` (top-most header, added by the receiving server) | `spf=`, `dkim=` or `dmarc=` is not `pass`; missing header |
+| From vs Reply-To | Reply-To present and on a different domain (an absent Reply-To is normal) |
+| Display name | it contains a different email address than the real sender |
+| Sender domain age (WHOIS via `python-whois`) | registered under 30 days ago, or no WHOIS record at all |
+
+The total score gives **LOW** (0–1), **MEDIUM** (2–4) or **HIGH** (5+) suspicion, with each reason listed. WHOIS failures, timeouts and missing dates are reported as "domain age unknown" and do not count as suspicious. Only headers are analyzed; body links and attachments are not inspected.
+
+Samples: `sample_data/legit_email.eml` (GitHub notification: all checks pass, matching Reply-To, domain registered 2007, scores **LOW**) and `sample_data/phishing_email.eml` (fictional "Northbridge Bank": SPF/DKIM/DMARC fail, Reply-To on another domain, unregistered sender domain, scores **HIGH**).
+
 ## Project layout
 
 ```
@@ -111,8 +129,8 @@ final/
   fastagent.config.yaml       MCP server definitions (no secrets)
   build_attack_db.py          one-time ATT&CK vector DB build
   servers/                    threat_intel_server.py, ti_providers.py
-  mcp_servers/                attack_mapper, log_triage, defense servers
+  mcp_servers/                attack_mapper, log_triage, defense, email_analyzer servers
   mock_services/vault_api.py  local mock credential vault
-  sample_data/                auth_sample.log
+  sample_data/                auth_sample.log, legit_email.eml, phishing_email.eml
   attack_db/                  generated ATT&CK vector DB (git-ignored)
 ```
